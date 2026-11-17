@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'core/services/analytics_service.dart';
 import 'core/theme/app_colors.dart';
 import 'features/auth/login_screen.dart';
 
@@ -11,6 +12,9 @@ class GuaranteedApp extends StatelessWidget {
     return MaterialApp(
       title: 'Guaranteed',
       debugShowCheckedModeBanner: false,
+      navigatorObservers: [
+        AnalyticsService.instance.observer,
+      ],
       theme: ThemeData(
         platform: TargetPlatform.iOS,
         useMaterial3: true,

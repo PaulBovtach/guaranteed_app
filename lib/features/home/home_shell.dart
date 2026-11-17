@@ -11,10 +11,12 @@ class HomeShell extends StatefulWidget {
     super.key,
     this.name = 'Jordan Doe',
     this.email = 'jordan.doe@icloud.com',
+    this.photoURL,
   });
 
   final String name;
   final String email;
+  final String? photoURL;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -23,7 +25,8 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
   late String _name = widget.name;
-  late String _email = widget.email;
+  late final String _email = widget.email;
+  late String? _photoURL = widget.photoURL;
   bool _notifications = true;
 
   void _logout() {
@@ -45,9 +48,10 @@ class _HomeShellState extends State<HomeShell> {
             ProfileScreen(
               name: _name,
               email: _email,
+              photoURL: _photoURL,
               notifications: _notifications,
               onNameChanged: (value) => setState(() => _name = value),
-              onEmailChanged: (value) => setState(() => _email = value),
+              onPhotoChanged: (value) => setState(() => _photoURL = value),
               onNotificationsChanged: (value) =>
                   setState(() => _notifications = value),
               onLogout: _logout,
