@@ -1,9 +1,14 @@
 import 'dart:ui';
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/material.dart';
 
+import 'package:supabase_flutter/supabase_flutter.dart';
+
 import 'app.dart';
+import 'core/config/supabase_config.dart';
+import 'core/storage/settings_storage.dart';
 import 'firebase_options.dart';
 
 void main() async {
@@ -33,5 +38,12 @@ void main() async {
     debugPrint('[Firebase Init] Warning: $e\n$stack');
   }
 
-  runApp(const GuaranteedApp());
+  // Supabase is used only for file storage (receipts, avatars).
+  await Supabase.initialize(
+    url: SupabaseConfig.url,
+    publishableKey: SupabaseConfig.publishableKey,
+  );
+
+  final settings = await SettingsStorage.create();
+  runApp(GuaranteedApp(settings: settings));
 }

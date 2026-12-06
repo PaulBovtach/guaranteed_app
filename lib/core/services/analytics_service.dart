@@ -50,7 +50,9 @@ class AnalyticsService {
       await _client.logEvent(
         name: 'password_reset_requested',
         parameters: {
-          'email_domain': email.contains('@') ? email.split('@').last : 'unknown',
+          'email_domain': email.contains('@')
+              ? email.split('@').last
+              : 'unknown',
         },
       );
       debugPrint('[Analytics] Password reset requested');

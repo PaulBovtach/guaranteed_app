@@ -1,40 +1,65 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../core/models/app_user.dart';
+import '../../core/repositories/auth_repository.dart';
+import '../../core/repositories/purchase_repository.dart';
+import '../../core/repositories/storage_repository.dart';
+import '../../core/repositories/user_repository.dart';
+import '../../core/storage/settings_storage.dart';
 import '../../core/theme/app_colors.dart';
-import '../auth/login_screen.dart';
+import '../alerts/alerts_cubit.dart';
+import '../alerts/alerts_screen.dart';
+import '../profile/cubit/profile_cubit.dart';
 import '../profile/profile_screen.dart';
-import 'purchases_screen.dart';
+import '../purchases/bloc/purchases_bloc.dart';
+import '../purchases/purchases_screen.dart';
+import '../settings/settings_cubit.dart';
 
-class HomeShell extends StatefulWidget {
-  const HomeShell({
-    super.key,
-    this.name = 'Jordan Doe',
-    this.email = 'jordan.doe@icloud.com',
-    this.photoURL,
-  });
+/// Main screen with the bottom tab bar. Provides per-session BLoCs.
+class HomeShell extends StatelessWidget {
+  const HomeShell({super.key, required this.user});
 
-  final String name;
-  final String email;
-  final String? photoURL;
+  final AppUser user;
 
   @override
-  State<HomeShell> createState() => _HomeShellState();
-}
-
-class _HomeShellState extends State<HomeShell> {
-  int _tab = 0;
-  late String _name = widget.name;
-  late final String _email = widget.email;
-  late String? _photoURL = widget.photoURL;
-  bool _notifications = true;
-
-  void _logout() {
-    Navigator.of(context).pushAndRemoveUntil(
-      CupertinoPageRoute(builder: (_) => const LoginScreen()),
-      (_) => false,
+  Widget build(BuildContext context) {
+    final settings = context.read<SettingsStorage>();
+    // Keep the users/{uid} profile document in sync with Firebase Auth.
+    context.read<UserRepository>().saveProfile(user).ignore();
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider(
+          create: (context) =>
+              PurchasesBloc(context.read<PurchaseRepository>(), settings)
+                ..add(const PurchasesRequested()),
+        ),
+        BlocProvider(
+          create: (context) => ProfileCubit(
+            context.read<AuthRepository>(),
+            initialUser: user,
+            storage: context.read<StorageRepository>(),
+            users: context.read<UserRepository>(),
+          )..load(),
+        ),
+        BlocProvider(create: (_) => SettingsCubit(settings)),
+        BlocProvider(create: (_) => AlertsCubit(settings)),
+      ],
+      child: const _HomeTabs(),
     );
   }
+}
+
+class _HomeTabs extends StatefulWidget {
+  const _HomeTabs();
+
+  @override
+  State<_HomeTabs> createState() => _HomeTabsState();
+}
+
+class _HomeTabsState extends State<_HomeTabs> {
+  // Ephemeral state: selected tab lives only in this widget.
+  int _tab = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -43,20 +68,7 @@ class _HomeShellState extends State<HomeShell> {
         bottom: false,
         child: IndexedStack(
           index: _tab,
-          children: [
-            const PurchasesScreen(),
-            ProfileScreen(
-              name: _name,
-              email: _email,
-              photoURL: _photoURL,
-              notifications: _notifications,
-              onNameChanged: (value) => setState(() => _name = value),
-              onPhotoChanged: (value) => setState(() => _photoURL = value),
-              onNotificationsChanged: (value) =>
-                  setState(() => _notifications = value),
-              onLogout: _logout,
-            ),
-          ],
+          children: const [PurchasesScreen(), AlertsScreen(), ProfileScreen()],
         ),
       ),
       bottomNavigationBar: SafeArea(
@@ -70,34 +82,8 @@ class _HomeShellState extends State<HomeShell> {
           child: Row(
             children: [
               _navItem(0, Icons.shopping_bag_outlined, 'Purchases'),
-              Expanded(
-                child: InkWell(
-                  onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Alerts are available in a later lab.'),
-                    ),
-                  ),
-                  child: const Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.notifications_none,
-                        size: 25,
-                        color: AppColors.secondary,
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        'Alerts',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: AppColors.secondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              _navItem(1, Icons.person_outline, 'Profile'),
+              _navItem(1, Icons.notifications_none, 'Alerts'),
+              _navItem(2, Icons.person_outline, 'Profile'),
             ],
           ),
         ),

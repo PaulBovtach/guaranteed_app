@@ -49,3 +49,6 @@ app.*.map.json
 
 # Local photo is not used by Laboratory 3 and should stay on this machine.
 /assets/images/pavlo.jpg
+
+# Local test credentials
+/test_account.txt

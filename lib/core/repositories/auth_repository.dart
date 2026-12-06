@@ -1,6 +1,8 @@
 import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../models/app_user.dart';
 import '../services/analytics_service.dart';
 import '../services/crashlytics_service.dart';
 
@@ -14,21 +16,48 @@ class AuthException implements Exception {
   String toString() => message;
 }
 
-/// Repository for Firebase Authentication operations.
-/// Encapsulates authentication, registration, password updates, and profile management.
-class AuthRepository {
-  AuthRepository({FirebaseAuth? auth}) : _auth = auth ?? FirebaseAuth.instance;
+/// Contract for authentication. BLoC depends on this interface only,
+/// so the Firebase implementation can be replaced (e.g. by a mock in tests).
+abstract interface class AuthRepository {
+  AppUser? get currentUser;
+  Future<AppUser> signIn({required String email, required String password});
+  Future<AppUser> signUp({
+    required String email,
+    required String password,
+    String? displayName,
+  });
+  Future<void> sendPasswordResetEmail({required String email});
+  Future<void> updatePassword({
+    required String currentPassword,
+    required String newPassword,
+  });
+  Future<void> updateDisplayName(String name);
+  Future<void> updatePhotoURL(String photoURL);
+  Future<void> signOut();
+}
+
+/// Firebase Authentication implementation of [AuthRepository].
+class FirebaseAuthRepository implements AuthRepository {
+  FirebaseAuthRepository({FirebaseAuth? auth})
+    : _auth = auth ?? FirebaseAuth.instance;
 
   final FirebaseAuth _auth;
 
-  /// Currently authenticated user.
-  User? get currentUser => _auth.currentUser;
+  static AppUser _map(User user) => AppUser(
+    id: user.uid,
+    name: user.displayName ?? '',
+    email: user.email ?? '',
+    photoURL: user.photoURL,
+  );
 
-  /// Stream of user authentication state changes.
-  Stream<User?> get authStateChanges => _auth.authStateChanges();
+  @override
+  AppUser? get currentUser {
+    final user = _auth.currentUser;
+    return user == null ? null : _map(user);
+  }
 
-  /// Sign in with Email and Password.
-  Future<UserCredential> signIn({
+  @override
+  Future<AppUser> signIn({
     required String email,
     required String password,
   }) async {
@@ -44,7 +73,7 @@ class AuthRepository {
         await AnalyticsService.instance.logLogin(method: 'email_password');
       }
 
-      return credential;
+      return _map(_auth.currentUser ?? credential.user!);
     } on FirebaseAuthException catch (e, stack) {
       await CrashlyticsService.instance.recordError(
         e,
@@ -54,17 +83,21 @@ class AuthRepository {
       );
       throw AuthException(_mapFirebaseError(e), code: e.code);
     } catch (e, stack) {
-      await CrashlyticsService.instance.recordError(e, stack, reason: 'AuthRepository.signIn unknown error');
+      await CrashlyticsService.instance.recordError(
+        e,
+        stack,
+        reason: 'AuthRepository.signIn unknown error',
+      );
       throw AuthException('An unexpected error occurred: $e');
     }
   }
 
   /// Create a new user account with Email, Password, and Display Name.
-  Future<UserCredential> signUp({
+  @override
+  Future<AppUser> signUp({
     required String email,
     required String password,
     String? displayName,
-    String? photoURL,
   }) async {
     try {
       final credential = await _auth.createUserWithEmailAndPassword(
@@ -77,16 +110,13 @@ class AuthRepository {
         if (displayName != null && displayName.trim().isNotEmpty) {
           await user.updateDisplayName(displayName.trim());
         }
-        if (photoURL != null && photoURL.trim().isNotEmpty) {
-          await user.updatePhotoURL(photoURL.trim());
-        }
         await user.reload();
 
         await CrashlyticsService.instance.setUserId(user.uid);
         await AnalyticsService.instance.logSignUp(method: 'email_password');
       }
 
-      return credential;
+      return _map(_auth.currentUser ?? credential.user!);
     } on FirebaseAuthException catch (e, stack) {
       await CrashlyticsService.instance.recordError(
         e,
@@ -96,12 +126,17 @@ class AuthRepository {
       );
       throw AuthException(_mapFirebaseError(e), code: e.code);
     } catch (e, stack) {
-      await CrashlyticsService.instance.recordError(e, stack, reason: 'AuthRepository.signUp unknown error');
+      await CrashlyticsService.instance.recordError(
+        e,
+        stack,
+        reason: 'AuthRepository.signUp unknown error',
+      );
       throw AuthException('Failed to register: $e');
     }
   }
 
   /// Send password reset link to user email.
+  @override
   Future<void> sendPasswordResetEmail({required String email}) async {
     try {
       await _auth.sendPasswordResetEmail(email: email.trim());
@@ -115,12 +150,17 @@ class AuthRepository {
       );
       throw AuthException(_mapFirebaseError(e), code: e.code);
     } catch (e, stack) {
-      await CrashlyticsService.instance.recordError(e, stack, reason: 'AuthRepository.sendPasswordResetEmail error');
+      await CrashlyticsService.instance.recordError(
+        e,
+        stack,
+        reason: 'AuthRepository.sendPasswordResetEmail error',
+      );
       throw AuthException('Failed to send password reset email: $e');
     }
   }
 
   /// Update user password with required re-authentication using current password.
+  @override
   Future<void> updatePassword({
     required String currentPassword,
     required String newPassword,
@@ -154,12 +194,17 @@ class AuthRepository {
       );
       throw AuthException(_mapFirebaseError(e), code: e.code);
     } catch (e, stack) {
-      await CrashlyticsService.instance.recordError(e, stack, reason: 'AuthRepository.updatePassword error');
+      await CrashlyticsService.instance.recordError(
+        e,
+        stack,
+        reason: 'AuthRepository.updatePassword error',
+      );
       throw AuthException('Failed to update password: $e');
     }
   }
 
   /// Update user display name.
+  @override
   Future<void> updateDisplayName(String name) async {
     final user = _auth.currentUser;
     if (user == null) {
@@ -171,12 +216,17 @@ class AuthRepository {
       await user.reload();
       await AnalyticsService.instance.logProfileUpdated(updatedName: true);
     } on FirebaseAuthException catch (e, stack) {
-      await CrashlyticsService.instance.recordError(e, stack, reason: 'updateDisplayName error');
+      await CrashlyticsService.instance.recordError(
+        e,
+        stack,
+        reason: 'updateDisplayName error',
+      );
       throw AuthException(_mapFirebaseError(e), code: e.code);
     }
   }
 
   /// Update user profile photo URL.
+  @override
   Future<void> updatePhotoURL(String photoURL) async {
     final user = _auth.currentUser;
     if (user == null) {
@@ -188,18 +238,27 @@ class AuthRepository {
       await user.reload();
       await AnalyticsService.instance.logProfileUpdated(updatedPhoto: true);
     } on FirebaseAuthException catch (e, stack) {
-      await CrashlyticsService.instance.recordError(e, stack, reason: 'updatePhotoURL error');
+      await CrashlyticsService.instance.recordError(
+        e,
+        stack,
+        reason: 'updatePhotoURL error',
+      );
       throw AuthException(_mapFirebaseError(e), code: e.code);
     }
   }
 
   /// Sign out current user.
+  @override
   Future<void> signOut() async {
     try {
       await _auth.signOut();
       await AnalyticsService.instance.logEvent('user_logout');
     } catch (e, stack) {
-      await CrashlyticsService.instance.recordError(e, stack, reason: 'signOut error');
+      await CrashlyticsService.instance.recordError(
+        e,
+        stack,
+        reason: 'signOut error',
+      );
       throw AuthException('Failed to sign out: $e');
     }
   }

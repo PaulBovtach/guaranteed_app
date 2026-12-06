@@ -7,7 +7,8 @@ class CrashlyticsService {
   static final CrashlyticsService instance = CrashlyticsService._();
 
   FirebaseCrashlytics? _crashlytics;
-  FirebaseCrashlytics get _client => _crashlytics ??= FirebaseCrashlytics.instance;
+  FirebaseCrashlytics get _client =>
+      _crashlytics ??= FirebaseCrashlytics.instance;
 
   /// Record non-fatal or custom error in Crashlytics.
   Future<void> recordError(
@@ -19,14 +20,19 @@ class CrashlyticsService {
     try {
       await _client.recordError(error, stack, reason: reason, fatal: fatal);
       await _client.sendUnsentReports();
-      debugPrint('[Crashlytics] Recorded error: $error (fatal=$fatal, reason=$reason)');
+      debugPrint(
+        '[Crashlytics] Recorded error: $error (fatal=$fatal, reason=$reason)',
+      );
     } catch (e) {
       debugPrint('[Crashlytics] Error recording error: $e');
     }
   }
 
   /// Handler for FlutterError.onError.
-  Future<void> recordFlutterError(FlutterErrorDetails details, {bool fatal = false}) async {
+  Future<void> recordFlutterError(
+    FlutterErrorDetails details, {
+    bool fatal = false,
+  }) async {
     try {
       if (fatal) {
         await _client.recordFlutterFatalError(details);
@@ -60,7 +66,9 @@ class CrashlyticsService {
   /// Trigger a test non-fatal error to verify dashboard delivery in Firebase Console.
   Future<void> triggerNonFatalTestError() async {
     try {
-      throw StateError('Test non-fatal error for verifying Firebase Crashlytics reporting (Lab 4).');
+      throw StateError(
+        'Test non-fatal error for verifying Firebase Crashlytics reporting (Lab 4).',
+      );
     } catch (e, stack) {
       await recordError(
         e,

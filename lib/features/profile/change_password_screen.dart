@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/repositories/auth_repository.dart';
 import '../../core/services/analytics_service.dart';
@@ -22,7 +23,8 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
   final _new = TextEditingController();
   final _confirm = TextEditingController();
 
-  late final AuthRepository _authRepository = widget.authRepository ?? AuthRepository();
+  late final AuthRepository _authRepository =
+      widget.authRepository ?? context.read<AuthRepository>();
   bool _isLoading = false;
 
   @override

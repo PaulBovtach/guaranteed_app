@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/repositories/auth_repository.dart';
 import '../../core/services/analytics_service.dart';
@@ -19,7 +20,8 @@ class ForgotPasswordScreen extends StatefulWidget {
 class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   final _formKey = GlobalKey<FormState>();
   final _email = TextEditingController();
-  late final AuthRepository _authRepository = widget.authRepository ?? AuthRepository();
+  late final AuthRepository _authRepository =
+      widget.authRepository ?? context.read<AuthRepository>();
 
   bool _isLoading = false;
   bool _emailSent = false;
@@ -54,7 +56,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       setState(() => _emailSent = true);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Password reset link sent successfully! Please check your email.'),
+          content: Text(
+            'Password reset link sent successfully! Please check your email.',
+          ),
           backgroundColor: AppColors.green,
           behavior: SnackBarBehavior.floating,
         ),

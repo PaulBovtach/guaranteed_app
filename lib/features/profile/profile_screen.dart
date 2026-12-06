@@ -1,36 +1,19 @@
+import 'package:image_picker/image_picker.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
-import '../../core/repositories/auth_repository.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../../core/models/app_user.dart';
 import '../../core/services/crashlytics_service.dart';
 import '../../core/theme/app_colors.dart';
+import '../auth/bloc/auth_bloc.dart';
+import '../settings/settings_cubit.dart';
 import 'change_password_screen.dart';
+import 'cubit/profile_cubit.dart';
 
 class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({
-    super.key,
-    required this.name,
-    required this.email,
-    this.photoURL,
-    required this.notifications,
-    required this.onNameChanged,
-    required this.onPhotoChanged,
-    required this.onNotificationsChanged,
-    required this.onLogout,
-    this.authRepository,
-  });
-
-  final String name;
-  final String email;
-  final String? photoURL;
-  final bool notifications;
-  final ValueChanged<String> onNameChanged;
-  final ValueChanged<String> onPhotoChanged;
-  final ValueChanged<bool> onNotificationsChanged;
-  final VoidCallback onLogout;
-  final AuthRepository? authRepository;
-
-  AuthRepository get _repo => authRepository ?? AuthRepository();
+  const ProfileScreen({super.key});
 
   static const List<String> predefinedAvatars = [
     'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400',
@@ -41,14 +24,7 @@ class ProfileScreen extends StatelessWidget {
     'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400',
   ];
 
-  String get _initials => name
-      .trim()
-      .split(RegExp(r'\s+'))
-      .take(2)
-      .map((part) => part.isEmpty ? '' : part[0].toUpperCase())
-      .join();
-
-  Future<void> _editName(BuildContext context) async {
+  Future<void> _editName(BuildContext context, String name) async {
     final controller = TextEditingController(text: name);
     final formKey = GlobalKey<FormState>();
 
@@ -93,33 +69,14 @@ class ProfileScreen extends StatelessWidget {
       ),
     );
 
-    if (result != null && result.isNotEmpty && result != name) {
-      try {
-        await _repo.updateDisplayName(result);
-        onNameChanged(result);
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Name updated successfully!'),
-              backgroundColor: AppColors.green,
-            ),
-          );
-        }
-      } catch (e) {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Failed to update name: $e'),
-              backgroundColor: AppColors.red,
-            ),
-          );
-        }
-      }
+    if (result != null && result.isNotEmpty && context.mounted) {
+      await context.read<ProfileCubit>().updateName(result);
     }
     controller.dispose();
   }
 
-  void _showAvatarPicker(BuildContext context) {
+  void _showAvatarPicker(BuildContext context, String? photoURL) {
+    final cubit = context.read<ProfileCubit>();
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -150,9 +107,39 @@ class ProfileScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   const Text(
-                    'Choose an avatar from the gallery or enter a custom HTTPS image URL:',
+                    'Upload your own photo, pick a preset avatar or enter an HTTPS image URL:',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 13, color: AppColors.secondary),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      for (final (icon, label, source) in [
+                        (
+                          Icons.photo_library_outlined,
+                          'Gallery',
+                          ImageSource.gallery,
+                        ),
+                        (
+                          Icons.photo_camera_outlined,
+                          'Camera',
+                          ImageSource.camera,
+                        ),
+                      ]) ...[
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            icon: Icon(icon),
+                            label: Text(label),
+                            onPressed: () {
+                              Navigator.pop(sheetContext);
+                              cubit.uploadPhoto(source);
+                            },
+                          ),
+                        ),
+                        if (source == ImageSource.gallery)
+                          const SizedBox(width: 12),
+                      ],
+                    ],
                   ),
                   const SizedBox(height: 16),
                   SizedBox(
@@ -175,7 +162,9 @@ class ProfileScreen extends StatelessWidget {
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               border: Border.all(
-                                color: isSelected ? AppColors.blue : Colors.transparent,
+                                color: isSelected
+                                    ? AppColors.blue
+                                    : Colors.transparent,
                                 width: 3,
                               ),
                             ),
@@ -197,7 +186,9 @@ class ProfileScreen extends StatelessWidget {
                       suffixIcon: IconButton(
                         icon: const Icon(Icons.check),
                         onPressed: () {
-                          if (customUrlController.text.trim().startsWith('https://')) {
+                          if (customUrlController.text.trim().startsWith(
+                            'https://',
+                          )) {
                             setSheetState(() {
                               selectedUrl = customUrlController.text.trim();
                             });
@@ -226,29 +217,9 @@ class ProfileScreen extends StatelessWidget {
                   ElevatedButton(
                     onPressed: selectedUrl == null
                         ? null
-                        : () async {
+                        : () {
                             Navigator.pop(sheetContext);
-                            try {
-                              await _repo.updatePhotoURL(selectedUrl!);
-                              onPhotoChanged(selectedUrl!);
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Profile photo updated!'),
-                                    backgroundColor: AppColors.green,
-                                  ),
-                                );
-                              }
-                            } catch (e) {
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text('Failed to update photo: $e'),
-                                    backgroundColor: AppColors.red,
-                                  ),
-                                );
-                              }
-                            }
+                            cubit.updatePhoto(selectedUrl!);
                           },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.blue,
@@ -271,6 +242,34 @@ class ProfileScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return BlocConsumer<ProfileCubit, ProfileState>(
+      listenWhen: (p, c) => c.message != null,
+      listener: (context, state) => ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(state.message!),
+          backgroundColor: state.status == ProfileStatus.failure
+              ? AppColors.red
+              : AppColors.green,
+        ),
+      ),
+      builder: (context, state) {
+        final user = state.user;
+        if (user == null) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        return _buildContent(
+          context,
+          user,
+          state.status == ProfileStatus.saving,
+        );
+      },
+    );
+  }
+
+  Widget _buildContent(BuildContext context, AppUser user, bool saving) {
+    final name = user.name;
+    final email = user.email;
+    final photoURL = user.photoURL;
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
       child: Column(
@@ -284,7 +283,10 @@ class ProfileScreen extends StatelessWidget {
               letterSpacing: -1.1,
             ),
           ),
-          const SizedBox(height: 13),
+          SizedBox(
+            height: 13,
+            child: saving ? const LinearProgressIndicator(minHeight: 2) : null,
+          ),
           Center(
             child: Stack(
               clipBehavior: Clip.none,
@@ -292,12 +294,12 @@ class ProfileScreen extends StatelessWidget {
                 CircleAvatar(
                   radius: 47,
                   backgroundColor: const Color(0xFFE5E5EA),
-                  backgroundImage: (photoURL != null && photoURL!.isNotEmpty)
-                      ? NetworkImage(photoURL!)
+                  backgroundImage: (photoURL != null && photoURL.isNotEmpty)
+                      ? NetworkImage(photoURL)
                       : null,
-                  child: (photoURL == null || photoURL!.isEmpty)
+                  child: (photoURL == null || photoURL.isEmpty)
                       ? Text(
-                          _initials,
+                          user.initials,
                           style: const TextStyle(
                             color: AppColors.secondary,
                             fontSize: 27,
@@ -310,7 +312,7 @@ class ProfileScreen extends StatelessWidget {
                   right: -2,
                   bottom: -1,
                   child: InkWell(
-                    onTap: () => _showAvatarPicker(context),
+                    onTap: () => _showAvatarPicker(context, photoURL),
                     child: const CircleAvatar(
                       radius: 16,
                       backgroundColor: AppColors.blue,
@@ -345,7 +347,7 @@ class ProfileScreen extends StatelessWidget {
                 label: 'User Name',
                 value: name,
                 showChevron: true,
-                onTap: () => _editName(context),
+                onTap: () => _editName(context, name),
               ),
               _Row(
                 label: 'Email',
@@ -365,7 +367,7 @@ class ProfileScreen extends StatelessWidget {
                 onTap: () {
                   Navigator.of(context).push(
                     CupertinoPageRoute(
-                      builder: (_) => ChangePasswordScreen(authRepository: _repo),
+                      builder: (_) => const ChangePasswordScreen(),
                     ),
                   );
                 },
@@ -378,10 +380,14 @@ class ProfileScreen extends StatelessWidget {
             children: [
               _Row(
                 label: 'Notifications',
-                trailing: Switch.adaptive(
-                  value: notifications,
-                  activeTrackColor: const Color(0xFF34C759),
-                  onChanged: onNotificationsChanged,
+                trailing: BlocBuilder<SettingsCubit, SettingsState>(
+                  builder: (context, settings) => Switch.adaptive(
+                    value: settings.notifications,
+                    activeTrackColor: const Color(0xFF34C759),
+                    onChanged: context
+                        .read<SettingsCubit>()
+                        .toggleNotifications,
+                  ),
                 ),
               ),
               _Row(
@@ -410,7 +416,9 @@ class ProfileScreen extends StatelessWidget {
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                        content: Text('Non-fatal error reported to Crashlytics!'),
+                        content: Text(
+                          'Non-fatal error reported to Crashlytics!',
+                        ),
                         backgroundColor: AppColors.blue,
                       ),
                     );
@@ -457,10 +465,8 @@ class ProfileScreen extends StatelessWidget {
               color: Colors.white,
               borderRadius: BorderRadius.circular(15),
               child: InkWell(
-                onTap: () async {
-                  await _repo.signOut();
-                  onLogout();
-                },
+                onTap: () =>
+                    context.read<AuthBloc>().add(const LogoutRequested()),
                 borderRadius: BorderRadius.circular(15),
                 child: const Center(
                   child: Text(
